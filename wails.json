@@ -1,0 +1,10 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "amb",
+  "outputfilename": "amb-desktop",
+  "frontend:dir": "web",
+  "wailsjsdir": "web/scripts",
+  "author": {
+    "name": "Agent-Local-Setup-Hub"
+  }
+}

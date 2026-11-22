@@ -1,0 +1,87 @@
+# Example private configuration for amb.
+# Copy to your OS config folder (run `amb init` to create it automatically):
+#   macOS:   ~/Library/Application Support/amb/config.yaml
+#   Linux:   ~/.config/amb/config.yaml
+#   Windows: %APPDATA%\amb\config.yaml
+#
+# NEVER commit your real config.yaml or plaintext secrets to Git.
+# Store secrets in your OS keychain with: amb secret set MY_API_KEY <value>
+# and reference them here as ${secret:MY_API_KEY}.
+
+version: 1
+
+http:
+  host: 127.0.0.1
+  port: 4317
+  # token is auto-generated locally on first `amb ui` or `amb serve --http` run
+
+servers:
+  - name: filesystem
+    enabled: false
+    transport: stdio
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-filesystem", "."]
+
+wrappers:
+  commands:
+    - name: git_status
+      description: Show short git status in the current directory
+      binary: git
+      fixed_args: ["status", "--short"]
+      allow_extra_args: false
+      risky: false
+
+    - name: ripgrep
+      description: Search files with ripgrep
+      binary: rg
+      fixed_args: ["--line-number"]
+      allow_extra_args: true
+      allowed_flags: ["-i", "-l", "--glob", "-t"]
+      fallback_to: cmd:git_grep
+
+    - name: git_grep
+      description: Fallback search using git grep
+      binary: git
+      fixed_args: ["grep", "-n"]
+      allow_extra_args: true
+
+  openapi:
+    # - name: local_api
+    #   description: Example local OpenAPI service
+    #   spec_path: /path/to/openapi.yaml
+    #   base_url: http://127.0.0.1:8080
+    #   headers:
+    #     Authorization: "Bearer ${secret:LOCAL_API_TOKEN}"
+    #   risky_methods: ["POST", "PUT", "PATCH", "DELETE"]
+
+permissions:
+  mode: allowlist
+  allow:
+    - "amb_*"
+    - "cmd:git_status"
+    - "cmd:ripgrep"
+    - "cmd:git_grep"
+    # - "mcp:filesystem:*"
+    # - "openapi:local_api:*"
+  deny:
+    - "*rm*"
+  require_approval:
+    - "*delete*"
+    - "*remove*"
+    - "*drop*"
+
+fallbacks:
+  "cmd:ripgrep":
+    - "cmd:git_grep"
+
+rules:
+  targets:
+    - claude
+    - codex
+    - gemini
+  preferences: |
+    - Keep diffs minimal and well-tested.
+    - Prefer `amb_search` and `amb_call` for pooled local tools.
+
+memory:
+  enabled: true

@@ -1,0 +1,25 @@
+# Binaries
+/amb
+/amb.exe
+/amb-desktop
+/amb-desktop.exe
+/bin/
+/build/
+/dist/
+
+# Private configs, secrets, backups, and exports (never commit!)
+config.yaml
+config.local.yaml
+*.secret
+*.key
+.env
+.env.*
+amb-export.yaml
+audit.jsonl
+memory.json
+backups/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.swp

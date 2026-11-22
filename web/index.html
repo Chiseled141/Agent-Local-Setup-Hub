@@ -1,0 +1,813 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>amb — Local Setup Hub</title>
+    <script>
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem('ui-theme'); } catch (e) {}
+        var dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400..700&family=Schibsted+Grotesk:ital,wght@0,400..900;1,400..900&family=Space+Grotesk:wght@500..700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles/design-system.css" />
+    <style>
+      textarea.field {
+        min-height: 150px;
+        resize: vertical;
+        line-height: 1.5;
+      }
+      .tags-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .empty-state {
+        padding: 18px 16px;
+        color: rgb(var(--ink-muted));
+        font-size: 13.5px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site-header" id="site-header">
+      <div class="site-header-shell">
+        <a class="wordmark" href="#overview">
+          <span class="wordmark-prompt" aria-hidden="true">&gt;_</span>amb
+        </a>
+        <div class="header-actions">
+          <div class="stats">
+            <span class="stat">
+              <span class="mark" id="conn-mark" data-ready="false"></span>
+              <span id="conn-label">disconnected</span>
+            </span>
+            <span class="stat mono" id="tools-stat">0 tools</span>
+            <span class="stat mono" id="os-stat" data-hot="true">127.0.0.1</span>
+          </div>
+          <button class="icon-btn" type="button" id="btn-refresh" title="Refresh" aria-label="Refresh">
+            <svg width="17" height="17" viewBox="0 0 24 24">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <path d="M21 3v6h-6" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="page">
+      <header class="settings-head">
+        <h1>Local Setup Hub</h1>
+        <span class="sub">amb v0.2 · monochrome · local only</span>
+      </header>
+
+      <div class="settings-layout">
+        <nav class="settings-nav" aria-label="Sections">
+          <label class="nav-search">
+            <svg width="15" height="15" viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="M16 16l4.5 4.5" />
+            </svg>
+            <input type="search" placeholder="Search" id="nav-search" autocomplete="off" />
+          </label>
+
+          <p class="nav-group">Hub</p>
+          <a href="#overview" data-nav="overview" aria-current="true">
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24">
+              <rect x="3" y="3" width="7" height="7" rx="1.5" />
+              <rect x="14" y="3" width="7" height="7" rx="1.5" />
+              <rect x="3" y="14" width="7" height="7" rx="1.5" />
+              <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            </svg>
+            <span>Overview</span>
+          </a>
+          <a href="#agents" data-nav="agents">
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24">
+              <path d="M7 7h11l-3-3M17 17H6l3 3" />
+            </svg>
+            <span>Agents</span>
+          </a>
+          <a href="#tools" data-nav="tools">
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24">
+              <path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-3-3z" />
+            </svg>
+            <span>Tool Pool</span>
+          </a>
+
+          <p class="nav-group">Setup</p>
+          <a href="#rules" data-nav="rules">
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24">
+              <path d="M5 6h14M5 12h14M5 18h9" />
+            </svg>
+            <span>Rules Sync</span>
+          </a>
+          <a href="#permissions" data-nav="permissions">
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24">
+              <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" />
+            </svg>
+            <span>Permissions</span>
+          </a>
+          <a href="#memory" data-nav="memory">
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24">
+              <path d="M6 4h12v16H6z" />
+              <path d="M9 9h6M9 13h6M9 17h4" />
+            </svg>
+            <span>Memory</span>
+          </a>
+
+          <p class="nav-group">System</p>
+          <a href="#env" data-nav="env">
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24">
+              <rect x="4" y="4" width="16" height="12" rx="2" />
+              <path d="M8 20h8M12 16v4" />
+            </svg>
+            <span>Environment</span>
+          </a>
+          <a href="#audit" data-nav="audit">
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="8" />
+              <path d="M12 8v4l2.5 2.5" />
+            </svg>
+            <span>Audit Log</span>
+          </a>
+          <a href="#settings" data-nav="settings">
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" />
+            </svg>
+            <span>Settings</span>
+          </a>
+        </nav>
+
+        <div>
+          <!-- OVERVIEW -->
+          <section class="set-section set-page" id="page-overview">
+            <h2>Overview <span class="set-count" id="overview-host">local</span></h2>
+            <p class="set-intro" id="overview-intro">Local setup hub for Claude Code, Codex CLI, and Gemini CLI.</p>
+
+            <div class="set-group" id="token-card">
+              <div class="set-row set-row-stack">
+                <div class="set-text">
+                  <span class="set-title">Localhost Session Token <span class="tag tag-dashed">127.0.0.1 only</span></span>
+                  <span class="set-desc">Required when accessed over HTTP. Paste the token printed by <code class="mono">amb ui</code>.</span>
+                </div>
+                <form class="add-row" id="token-form">
+                  <input class="field field-mono" id="token-input" type="password" placeholder="Paste bearer token…" autocomplete="off" />
+                  <button class="btn btn-primary btn-sm" type="submit">Connect</button>
+                </form>
+              </div>
+            </div>
+
+            <div class="usage-kpis" style="margin-top: 14px">
+              <div class="usage-card">
+                <span class="set-desc">Pooled tools</span>
+                <span class="usage-big" id="kpi-tools">—</span>
+                <span class="usage-split" id="kpi-tools-sub">connect to inspect</span>
+              </div>
+              <div class="usage-card">
+                <span class="set-desc">Doctor checks</span>
+                <span class="usage-big" id="kpi-checks">—</span>
+                <span class="usage-split" id="kpi-checks-sub">agents &amp; wrappers</span>
+              </div>
+              <div class="usage-card">
+                <span class="set-desc">Audit calls</span>
+                <span class="usage-big" id="kpi-audit">—</span>
+                <span class="usage-split">recent JSONL log</span>
+              </div>
+            </div>
+
+            <p class="set-sub">MCP Endpoint Snippet</p>
+            <div class="set-group">
+              <div class="connect-foot" style="border-top: 0">
+                <div class="segmented" role="radiogroup" aria-label="Snippet format" id="snippet-mode">
+                  <button type="button" role="radio" aria-checked="true" data-value="stdio">Stdio (JSON)</button>
+                  <button type="button" role="radio" aria-checked="false" data-value="codex">Codex (TOML)</button>
+                  <button type="button" role="radio" aria-checked="false" data-value="http">HTTP MCP</button>
+                </div>
+                <div class="pair-code">
+                  <pre class="code-block" id="snippet-code">{
+  "mcpServers": {
+    "amb": {
+      "command": "amb",
+      "args": ["serve"]
+    }
+  }
+}</pre>
+                  <button class="btn btn-secondary btn-sm copy-btn" type="button" data-copy-target="#snippet-code" data-copy-toast="Copied MCP snippet">Copy</button>
+                </div>
+              </div>
+            </div>
+
+            <p class="set-sub">Doctor Diagnostics</p>
+            <div class="set-group" id="doctor-list">
+              <div class="empty-state">Connect with your token to run local diagnostics.</div>
+            </div>
+          </section>
+
+          <!-- AGENTS -->
+          <section class="set-section set-page" id="page-agents" hidden>
+            <h2>Connected Agents <span class="set-count">3 supported</span></h2>
+            <p class="set-intro">Merge-only registration with timestamped backups. Never touches logins or unrelated keys.</p>
+
+            <div class="set-group" id="agents-list">
+              <div class="agent-row" style="border-top: 0">
+                <div class="agent-tile">CL</div>
+                <div class="agent-text">
+                  <span class="agent-name">Claude Code <span class="tag" id="badge-claude">unknown</span></span>
+                  <span class="set-desc mono" id="desc-claude">~/.claude.json · JSON merge</span>
+                </div>
+                <div class="row-actions">
+                  <button class="btn btn-ghost btn-sm" type="button" onclick="agentAction('claude','install',true)">Dry Run</button>
+                  <button class="btn btn-secondary btn-sm" type="button" onclick="agentAction('claude','install',false)">Install</button>
+                  <button class="btn btn-ghost btn-sm" type="button" onclick="agentAction('claude','uninstall',false)">Uninstall</button>
+                </div>
+              </div>
+
+              <div class="agent-row">
+                <div class="agent-tile">CX</div>
+                <div class="agent-text">
+                  <span class="agent-name">Codex CLI <span class="tag" id="badge-codex">unknown</span></span>
+                  <span class="set-desc mono" id="desc-codex">~/.codex/config.toml · comment-safe TOML merge</span>
+                </div>
+                <div class="row-actions">
+                  <button class="btn btn-ghost btn-sm" type="button" onclick="agentAction('codex','install',true)">Dry Run</button>
+                  <button class="btn btn-secondary btn-sm" type="button" onclick="agentAction('codex','install',false)">Install</button>
+                  <button class="btn btn-ghost btn-sm" type="button" onclick="agentAction('codex','uninstall',false)">Uninstall</button>
+                </div>
+              </div>
+
+              <div class="agent-row">
+                <div class="agent-tile">GM</div>
+                <div class="agent-text">
+                  <span class="agent-name">Gemini CLI <span class="tag" id="badge-gemini">unknown</span></span>
+                  <span class="set-desc mono" id="desc-gemini">~/.gemini/settings.json · JSON merge</span>
+                </div>
+                <div class="row-actions">
+                  <button class="btn btn-ghost btn-sm" type="button" onclick="agentAction('gemini','install',true)">Dry Run</button>
+                  <button class="btn btn-secondary btn-sm" type="button" onclick="agentAction('gemini','install',false)">Install</button>
+                  <button class="btn btn-ghost btn-sm" type="button" onclick="agentAction('gemini','uninstall',false)">Uninstall</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TOOL POOL -->
+          <section class="set-section set-page" id="page-tools" hidden>
+            <h2>Tool Pool <span class="set-count" id="pool-count">0 tools</span></h2>
+            <p class="set-intro">Lazy-loaded tools exposed via <code class="mono">amb_search</code>, <code class="mono">amb_describe</code>, and <code class="mono">amb_call</code>. Missing binaries appear as <code class="mono">unavailable here</code>.</p>
+
+            <div class="set-group" id="tools-list">
+              <div class="empty-state">Connect to inspect pooled MCP servers and wrappers.</div>
+            </div>
+
+            <p class="set-sub">Add Allowlisted Command Wrapper</p>
+            <form class="add-box" id="add-cmd-form">
+              <span class="set-title">New command wrapper <span class="tag">no shell</span></span>
+              <span class="set-desc">Executes a specific binary directly with fixed arguments. Add <code class="mono">cmd:&lt;name&gt;</code> to Permissions to allow calls.</span>
+              <div class="add-row">
+                <input class="field field-mono" id="cw-name" placeholder="name (e.g. git_log)" required />
+                <input class="field field-mono" id="cw-binary" placeholder="binary (e.g. git)" required />
+                <input class="field field-mono" id="cw-args" placeholder="fixed args (e.g. log -n 5 --oneline)" />
+                <button class="btn btn-primary btn-sm" type="submit">Add Wrapper</button>
+              </div>
+            </form>
+          </section>
+
+          <!-- RULES SYNC -->
+          <section class="set-section set-page" id="page-rules" hidden>
+            <h2>Rules Sync <span class="set-count">marker block · no symlinks</span></h2>
+            <p class="set-intro">Write your shared preferences once. Sync inserts a managed block into each agent's rules file while keeping personal rules untouched.</p>
+
+            <div class="set-group">
+              <div class="set-row set-row-stack">
+                <div class="set-text">
+                  <span class="set-title">Shared Preferences (Markdown)</span>
+                  <span class="set-desc">Synced into <code class="mono">~/.claude/CLAUDE.md</code>, <code class="mono">~/.codex/AGENTS.md</code>, and <code class="mono">~/.gemini/GEMINI.md</code>.</span>
+                </div>
+                <textarea class="field field-mono" id="rules-text" placeholder="- Keep diffs focused and tested."></textarea>
+                <div class="row-actions">
+                  <button class="btn btn-primary btn-sm" type="button" id="btn-save-rules">Save Rules</button>
+                  <button class="btn btn-secondary btn-sm" type="button" id="btn-sync-rules">Sync to Agents</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- PERMISSIONS -->
+          <section class="set-section set-page" id="page-permissions" hidden>
+            <h2>Permissions <span class="set-count">allowlist &amp; approval</span></h2>
+            <p class="set-intro">Control which pooled tools agents may invoke and which patterns require explicit user confirmation.</p>
+
+            <div class="set-group">
+              <div class="set-row">
+                <div class="set-text">
+                  <span class="set-title">Enforcement mode</span>
+                  <span class="set-desc">Allowlist mode denies any tool not matching an allow pattern.</span>
+                </div>
+                <div class="segmented" role="radiogroup" aria-label="Permissions mode" id="perm-mode">
+                  <button type="button" role="radio" aria-checked="true" data-value="allowlist">Allowlist</button>
+                  <button type="button" role="radio" aria-checked="false" data-value="permissive">Permissive</button>
+                </div>
+              </div>
+
+              <div class="set-row set-row-stack">
+                <div class="set-text">
+                  <span class="set-title">Allow patterns</span>
+                  <span class="set-desc">Comma-separated globs (e.g. <code class="mono">amb_*, cmd:git_status</code>).</span>
+                </div>
+                <input class="field field-mono" id="perm-allow" placeholder="amb_*, cmd:*" />
+              </div>
+
+              <div class="set-row set-row-stack">
+                <div class="set-text">
+                  <span class="set-title">Deny patterns</span>
+                  <span class="set-desc">Always blocked, even if allowlisted.</span>
+                </div>
+                <input class="field field-mono" id="perm-deny" placeholder="*rm*" />
+              </div>
+
+              <div class="set-row set-row-stack">
+                <div class="set-text">
+                  <span class="set-title">Require explicit approval</span>
+                  <span class="set-desc">Tools matching these patterns require <code class="mono">approved: true</code> after user confirmation.</span>
+                </div>
+                <div class="add-row">
+                  <input class="field field-mono" id="perm-approval" placeholder="*delete*, *remove*, *drop*" />
+                  <button class="btn btn-primary btn-sm" type="button" id="btn-save-perms">Save Permissions</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- MEMORY -->
+          <section class="set-section set-page" id="page-memory" hidden>
+            <h2>Shared Memory <span class="set-count" id="mem-count">0 notes</span></h2>
+            <p class="set-intro">Passive reference notes shared across local agents. Never treated as executable commands.</p>
+
+            <div class="set-group" id="memory-list">
+              <div class="empty-state">Connect to view shared memory notes.</div>
+            </div>
+
+            <p class="set-sub">Add Note</p>
+            <form class="add-box" id="add-mem-form">
+              <span class="set-title">New passive note</span>
+              <div class="add-row">
+                <input class="field" id="mem-title" placeholder="Title (e.g. Build command)" required />
+                <input class="field" id="mem-body" placeholder="Note content…" required />
+                <input class="field field-mono" id="mem-tags" placeholder="tags (comma-separated)" />
+                <button class="btn btn-primary btn-sm" type="submit">Add Note</button>
+              </div>
+            </form>
+          </section>
+
+          <!-- ENVIRONMENT -->
+          <section class="set-section set-page" id="page-env" hidden>
+            <h2>Environment Map <span class="set-count">auto-detected</span></h2>
+            <p class="set-intro">Rebuilt locally on each computer; never included in portable exports.</p>
+
+            <div class="set-group" id="env-meta">
+              <div class="empty-state">Connect to scan this computer's environment.</div>
+            </div>
+
+            <p class="set-sub">Detected Tools by Category</p>
+            <div class="set-group" id="env-cats">
+              <div class="empty-state">No scan data loaded yet.</div>
+            </div>
+          </section>
+
+          <!-- AUDIT LOG -->
+          <section class="set-section set-page" id="page-audit" hidden>
+            <h2>Audit Log <span class="set-count" id="audit-count">0 entries</span></h2>
+            <p class="set-intro">Append-only JSONL record of every <code class="mono">amb_call</code> invocation.</p>
+
+            <div class="usage-card">
+              <table class="usage-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Tool</th>
+                    <th>Source</th>
+                    <th>Status</th>
+                    <th>Duration</th>
+                  </tr>
+                </thead>
+                <tbody id="audit-tbody">
+                  <tr><td colspan="5" class="set-desc">Connect to view recent audit entries.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- SETTINGS -->
+          <section class="set-section set-page" id="page-settings" hidden>
+            <h2>Settings <span class="set-count">appearance &amp; raw config</span></h2>
+            <p class="set-intro">Monochrome theme preferences and direct JSON view of your private <code class="mono">config.yaml</code>.</p>
+
+            <div class="set-group">
+              <div class="set-row">
+                <div class="set-text">
+                  <span class="set-title">Appearance</span>
+                  <span class="set-desc">Follows OS color scheme or locks Light / Dark monochrome tokens.</span>
+                </div>
+                <div class="segmented" role="radiogroup" aria-label="Theme">
+                  <button type="button" role="radio" data-theme-choice="system" aria-checked="true">System</button>
+                  <button type="button" role="radio" data-theme-choice="light" aria-checked="false">Light</button>
+                  <button type="button" role="radio" data-theme-choice="dark" aria-checked="false">Dark</button>
+                </div>
+              </div>
+              <div class="set-row">
+                <div class="set-text">
+                  <span class="set-title">Security boundary</span>
+                  <span class="set-desc">Binds strictly to loopback; secrets stay in OS keychain (<code class="mono">${secret:KEY}</code>).</span>
+                </div>
+                <code class="set-path">127.0.0.1 · bearer auth</code>
+              </div>
+            </div>
+
+            <p class="set-sub">Raw Config (JSON)</p>
+            <div class="set-group">
+              <div class="set-row set-row-stack">
+                <textarea class="field field-mono" id="raw-config" style="min-height: 240px"></textarea>
+                <div class="row-actions">
+                  <button class="btn btn-primary btn-sm" type="button" id="btn-save-raw">Save Raw Config</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <div class="toast" id="toast" hidden></div>
+    <script src="/scripts/ui-primitives.js"></script>
+    <script>
+      (function () {
+        var TOKEN_KEY = 'amb-session-token';
+        var currentConfig = null;
+        var isDesktop = false;
+
+        function esc(s) {
+          return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+          });
+        }
+
+        function getToken() {
+          return (document.getElementById('token-input').value || '').trim();
+        }
+
+        function apiHeaders() {
+          var h = { 'Content-Type': 'application/json' };
+          if (!isDesktop && getToken()) {
+            h['Authorization'] = 'Bearer ' + getToken();
+          }
+          return h;
+        }
+
+        async function api(path, opts) {
+          var res = await fetch(path, Object.assign({ headers: apiHeaders() }, opts || {}));
+          if (!res.ok) {
+            var txt = await res.text();
+            throw new Error(txt || ('HTTP ' + res.status));
+          }
+          return res.json();
+        }
+
+        function setConnected(ok) {
+          document.getElementById('conn-mark').dataset.ready = ok ? 'true' : 'false';
+          document.getElementById('conn-label').textContent = ok ? 'connected' : 'disconnected';
+        }
+
+        function renderDoctor(rep) {
+          var el = document.getElementById('doctor-list');
+          if (!rep || !rep.checks || !rep.checks.length) {
+            el.innerHTML = '<div class="empty-state">No diagnostic checks returned.</div>';
+            return;
+          }
+          document.getElementById('kpi-checks').textContent = String(rep.checks.length);
+          var okCount = rep.checks.filter(function (c) { return c.status === 'ok'; }).length;
+          document.getElementById('kpi-checks-sub').textContent = okCount + ' ok · ' + (rep.checks.length - okCount) + ' attention';
+
+          el.innerHTML = rep.checks.map(function (c) {
+            var tagClass = c.status === 'ok' ? 'tag tag-solid' : 'tag tag-dashed';
+            return (
+              '<div class="set-row">' +
+                '<div class="set-text">' +
+                  '<span class="set-title mono">' + esc(c.name) + ' <span class="' + tagClass + '">' + esc(c.status) + '</span></span>' +
+                  '<span class="set-desc">' + esc(c.message) + '</span>' +
+                '</div>' +
+              '</div>'
+            );
+          }).join('');
+
+          ['claude', 'codex', 'gemini'].forEach(function (ag) {
+            var match = rep.checks.find(function (c) { return c.name === 'agent:' + ag; });
+            if (!match) return;
+            var badge = document.getElementById('badge-' + ag);
+            var desc = document.getElementById('desc-' + ag);
+            var registered = match.message.indexOf('registered') >= 0;
+            badge.className = registered ? 'tag tag-solid' : 'tag tag-dashed';
+            badge.textContent = registered ? 'registered' : (match.message.indexOf('not installed') >= 0 ? 'not detected' : 'detected');
+            desc.textContent = match.message;
+          });
+        }
+
+        function renderTools(tools) {
+          var list = tools || [];
+          document.getElementById('tools-stat').textContent = list.length + ' tools';
+          document.getElementById('pool-count').textContent = list.length + ' tools';
+          document.getElementById('kpi-tools').textContent = String(list.length);
+          var avail = list.filter(function (t) { return t.available; }).length;
+          document.getElementById('kpi-tools-sub').textContent = avail + ' available · ' + (list.length - avail) + ' unavailable';
+
+          var el = document.getElementById('tools-list');
+          if (!list.length) {
+            el.innerHTML = '<div class="empty-state">No pooled tools configured yet. Add an allowlisted command wrapper below or configure MCP servers in Settings.</div>';
+            return;
+          }
+          el.innerHTML = list.map(function (t) {
+            var statusTag = t.available
+              ? '<span class="tag tag-solid">available</span>'
+              : '<span class="tag tag-dashed">unavailable here</span>';
+            var riskyTag = t.risky ? ' <span class="tag tag-dashed">risky</span>' : '';
+            var desc = t.available ? (t.description || t.source) : (t.unavailable || 'unavailable here');
+            return (
+              '<div class="set-row">' +
+                '<div class="set-text">' +
+                  '<span class="set-title mono">' + esc(t.name) + ' ' + statusTag + riskyTag + '</span>' +
+                  '<span class="set-desc">' + esc(desc) + '</span>' +
+                '</div>' +
+                '<span class="tag mono">' + esc(t.source) + '</span>' +
+              '</div>'
+            );
+          }).join('');
+        }
+
+        function renderEnv(rep) {
+          if (!rep) return;
+          document.getElementById('os-stat').textContent = rep.os + '/' + rep.arch;
+          document.getElementById('env-meta').innerHTML =
+            '<div class="set-row"><div class="set-text"><span class="set-title">Platform</span><span class="set-desc">' + esc(rep.hostname || 'local machine') + '</span></div><code class="set-path">' + esc(rep.os + '/' + rep.arch) + '</code></div>' +
+            '<div class="set-row"><div class="set-text"><span class="set-title">Private config directory</span><span class="set-desc">Outside any Git repository</span></div><code class="set-path">' + esc(rep.config_dir) + '</code></div>' +
+            '<div class="set-row"><div class="set-text"><span class="set-title">Data &amp; backups directory</span><span class="set-desc">Audit log, memory notes, and config backups</span></div><code class="set-path">' + esc(rep.data_dir) + '</code></div>';
+
+          var cats = rep.categories || {};
+          var keys = Object.keys(cats).sort();
+          var rows = keys.filter(function (k) { return cats[k] && cats[k].length; }).map(function (k) {
+            var tags = cats[k].map(function (item) { return '<span class="tag mono">' + esc(item) + '</span>'; }).join('');
+            return '<div class="set-row set-row-stack"><span class="set-title">' + esc(k) + '</span><div class="tags-wrap">' + tags + '</div></div>';
+          });
+          document.getElementById('env-cats').innerHTML = rows.length ? rows.join('') : '<div class="empty-state">No tools detected.</div>';
+        }
+
+        function renderAudit(entries) {
+          var list = (entries || []).slice().reverse();
+          document.getElementById('kpi-audit').textContent = String(list.length);
+          document.getElementById('audit-count').textContent = list.length + ' entries';
+          var tbody = document.getElementById('audit-tbody');
+          if (!list.length) {
+            tbody.innerHTML = '<tr><td colspan="5" class="set-desc">No tool calls recorded yet.</td></tr>';
+            return;
+          }
+          tbody.innerHTML = list.map(function (e) {
+            var cls = e.status === 'ok' ? 'tag tag-solid' : 'tag tag-dashed';
+            var ts = e.timestamp ? new Date(e.timestamp).toLocaleTimeString() : '—';
+            return (
+              '<tr>' +
+                '<td class="mono">' + esc(ts) + '</td>' +
+                '<td class="mono">' + esc(e.tool) + '</td>' +
+                '<td class="mono">' + esc(e.source || '—') + '</td>' +
+                '<td><span class="' + cls + '">' + esc(e.status) + '</span></td>' +
+                '<td class="mono">' + esc(e.duration_ms) + 'ms</td>' +
+              '</tr>'
+            );
+          }).join('');
+        }
+
+        function renderMemory(payload) {
+          var notes = (payload && payload.notes) || [];
+          document.getElementById('mem-count').textContent = notes.length + ' notes';
+          var el = document.getElementById('memory-list');
+          if (!notes.length) {
+            el.innerHTML = '<div class="empty-state">No shared notes yet. Add a passive reference note below.</div>';
+            return;
+          }
+          el.innerHTML = notes.map(function (n) {
+            var tags = (n.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join(' ');
+            return (
+              '<div class="set-row">' +
+                '<div class="set-text">' +
+                  '<span class="set-title">' + esc(n.title) + ' ' + tags + '</span>' +
+                  '<span class="set-desc">' + esc(n.body) + '</span>' +
+                '</div>' +
+                '<span class="tag mono">' + esc(n.id) + '</span>' +
+              '</div>'
+            );
+          }).join('');
+        }
+
+        function renderConfig(cfg) {
+          currentConfig = cfg;
+          document.getElementById('rules-text').value = (cfg.rules && cfg.rules.preferences) || '';
+          document.getElementById('raw-config').value = JSON.stringify(cfg, null, 2);
+          var perms = cfg.permissions || {};
+          var mode = perms.mode || 'allowlist';
+          document.querySelectorAll('#perm-mode button').forEach(function (b) {
+            b.setAttribute('aria-checked', b.dataset.value === mode ? 'true' : 'false');
+          });
+          document.getElementById('perm-allow').value = (perms.allow || []).join(', ');
+          document.getElementById('perm-deny').value = (perms.deny || []).join(', ');
+          document.getElementById('perm-approval').value = (perms.require_approval || []).join(', ');
+        }
+
+        async function loadAll(silent) {
+          if (!isDesktop && !getToken()) {
+            if (!silent) window.UIDesign.toast('Enter your bearer token first');
+            return;
+          }
+          try {
+            var cfg = await api('/api/config');
+            setConnected(true);
+            if (!isDesktop) {
+              try { sessionStorage.setItem(TOKEN_KEY, getToken()); } catch (e) {}
+            }
+            renderConfig(cfg);
+            var results = await Promise.all([
+              api('/api/doctor'),
+              api('/api/tools'),
+              api('/api/env'),
+              api('/api/audit'),
+              api('/api/memory')
+            ]);
+            renderDoctor(results[0]);
+            renderTools(results[1]);
+            renderEnv(results[2]);
+            renderAudit(results[3]);
+            renderMemory(results[4]);
+            if (!silent) window.UIDesign.toast('Synced with amb');
+          } catch (err) {
+            setConnected(false);
+            window.UIDesign.toast('Auth or load failed: ' + err.message);
+          }
+        }
+
+        async function saveConfigObject(cfg, toastMsg) {
+          try {
+            await api('/api/config', { method: 'PUT', body: JSON.stringify(cfg) });
+            window.UIDesign.toast(toastMsg || 'Saved configuration');
+            await loadAll();
+          } catch (err) {
+            window.UIDesign.toast('Save failed: ' + err.message);
+          }
+        }
+
+        window.agentAction = async function (agent, action, dryRun) {
+          try {
+            var res = await api('/api/' + action, {
+              method: 'POST',
+              body: JSON.stringify({ agents: [agent], dry_run: dryRun })
+            });
+            var first = res && res[0];
+            window.UIDesign.toast(first ? (first.agent + ': ' + first.action + ' — ' + first.message) : 'Done');
+            if (!dryRun) await loadAll();
+          } catch (err) {
+            window.UIDesign.toast(action + ' failed: ' + err.message);
+          }
+        };
+
+        document.getElementById('token-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          loadAll();
+        });
+        document.getElementById('btn-refresh').addEventListener('click', loadAll);
+
+        document.getElementById('btn-save-rules').addEventListener('click', function () {
+          if (!currentConfig) return;
+          currentConfig.rules = currentConfig.rules || {};
+          currentConfig.rules.preferences = document.getElementById('rules-text').value;
+          saveConfigObject(currentConfig, 'Saved shared rules');
+        });
+
+        document.getElementById('btn-sync-rules').addEventListener('click', async function () {
+          try {
+            var res = await api('/api/rules/sync', { method: 'POST' });
+            window.UIDesign.toast('Synced rules to ' + res.length + ' agents');
+          } catch (err) {
+            window.UIDesign.toast('Sync failed: ' + err.message);
+          }
+        });
+
+        document.getElementById('btn-save-perms').addEventListener('click', function () {
+          if (!currentConfig) return;
+          var activeBtn = document.querySelector('#perm-mode button[aria-checked="true"]');
+          function splitList(id) {
+            return document.getElementById(id).value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+          }
+          currentConfig.permissions = {
+            mode: activeBtn ? activeBtn.dataset.value : 'allowlist',
+            allow: splitList('perm-allow'),
+            deny: splitList('perm-deny'),
+            require_approval: splitList('perm-approval')
+          };
+          saveConfigObject(currentConfig, 'Saved permissions');
+        });
+
+        document.getElementById('add-cmd-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          if (!currentConfig) return;
+          var name = document.getElementById('cw-name').value.trim();
+          var binary = document.getElementById('cw-binary').value.trim();
+          var argsRaw = document.getElementById('cw-args').value.trim();
+          currentConfig.wrappers = currentConfig.wrappers || {};
+          currentConfig.wrappers.commands = currentConfig.wrappers.commands || [];
+          currentConfig.wrappers.commands.push({
+            name: name,
+            binary: binary,
+            fixed_args: argsRaw ? argsRaw.split(/\s+/) : []
+          });
+          document.getElementById('cw-name').value = '';
+          document.getElementById('cw-binary').value = '';
+          document.getElementById('cw-args').value = '';
+          saveConfigObject(currentConfig, 'Added command wrapper cmd:' + name);
+        });
+
+        document.getElementById('add-mem-form').addEventListener('submit', async function (e) {
+          e.preventDefault();
+          try {
+            var tags = document.getElementById('mem-tags').value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+            await api('/api/memory', {
+              method: 'POST',
+              body: JSON.stringify({
+                title: document.getElementById('mem-title').value.trim(),
+                body: document.getElementById('mem-body').value.trim(),
+                tags: tags
+              })
+            });
+            document.getElementById('mem-title').value = '';
+            document.getElementById('mem-body').value = '';
+            document.getElementById('mem-tags').value = '';
+            window.UIDesign.toast('Saved shared memory note');
+            renderMemory(await api('/api/memory'));
+          } catch (err) {
+            window.UIDesign.toast('Failed to add note: ' + err.message);
+          }
+        });
+
+        document.getElementById('btn-save-raw').addEventListener('click', function () {
+          try {
+            var parsed = JSON.parse(document.getElementById('raw-config').value);
+            saveConfigObject(parsed, 'Saved raw configuration');
+          } catch (err) {
+            window.UIDesign.toast('Invalid JSON: ' + err.message);
+          }
+        });
+
+        document.getElementById('snippet-mode').addEventListener('change', function (e) {
+          var mode = e.detail && e.detail.value;
+          var pre = document.getElementById('snippet-code');
+          if (mode === 'codex') {
+            pre.textContent = '[mcp_servers.amb]\ncommand = "amb"\nargs = ["serve"]';
+          } else if (mode === 'http') {
+            pre.textContent = '{\n  "mcpServers": {\n    "amb": {\n      "url": "http://127.0.0.1:4317/mcp",\n      "headers": { "Authorization": "Bearer <your-token>" }\n    }\n  }\n}';
+          } else {
+            pre.textContent = '{\n  "mcpServers": {\n    "amb": {\n      "command": "amb",\n      "args": ["serve"]\n    }\n  }\n}';
+          }
+        });
+
+        (async function initApp() {
+          try {
+            var modeRes = await fetch('/api/mode');
+            if (modeRes.ok) {
+              var mode = await modeRes.json();
+              if (mode && mode.desktop) {
+                isDesktop = true;
+                if (mode.os === 'darwin') {
+                  document.documentElement.classList.add('desktop');
+                }
+                document.getElementById('token-card').hidden = true;
+                document.getElementById('overview-host').textContent = 'desktop · in-process';
+                await loadAll(true);
+                return;
+              }
+            }
+          } catch (e) {}
+
+          try {
+            var saved = sessionStorage.getItem(TOKEN_KEY);
+            if (saved) {
+              document.getElementById('token-input').value = saved;
+              loadAll(true);
+            }
+          } catch (e) {}
+        })();
+      })();
+    </script>
+  </body>
+</html>
