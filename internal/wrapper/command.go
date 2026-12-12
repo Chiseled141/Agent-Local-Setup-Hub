@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -109,8 +108,22 @@ func runCommandWrapper(ctx context.Context, binPath string, cfg registry.Command
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	sandboxMode, err := platform.ParseSandboxMode(cfg.Sandbox.Mode)
+	if err != nil {
+		return "", err
+	}
+	policy := platform.SandboxPolicy{
+		Mode:         sandboxMode,
+		WorkDir:      cfg.Sandbox.WorkDir,
+		WritePaths:   cfg.Sandbox.WritePaths,
+		AllowNetwork: cfg.Sandbox.AllowNetwork,
+	}
+
 	// Execute binary directly without a shell to prevent command injection.
-	cmd := exec.CommandContext(runCtx, binPath, finalArgs...)
+	cmd, err := platform.ConfineCommand(runCtx, policy, binPath, finalArgs...)
+	if err != nil {
+		return "", err
+	}
 	if stdin, ok := args["stdin"].(string); ok && stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
@@ -118,7 +131,7 @@ func runCommandWrapper(ctx context.Context, binPath string, cfg registry.Command
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	err := cmd.Run()
+	err = cmd.Run()
 	combined := strings.TrimSpace(stdout.String())
 	if stderr.Len() > 0 {
 		if combined != "" {

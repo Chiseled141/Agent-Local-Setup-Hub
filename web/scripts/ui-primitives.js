@@ -71,16 +71,6 @@
       });
     });
 
-    var navSearch = document.getElementById('nav-search');
-    if (navSearch) {
-      navSearch.addEventListener('input', function (e) {
-        var q = e.target.value.trim().toLowerCase();
-        navLinks.forEach(function (a) {
-          a.hidden = q !== '' && !a.textContent.toLowerCase().includes(q);
-        });
-      });
-    }
-
     var available = navLinks.map(function (a) { return a.dataset.nav; });
     var initial = (window.location.hash || '').slice(1);
     showPage(available.indexOf(initial) >= 0 ? initial : available[0]);
@@ -275,18 +265,7 @@
     });
   }
 
-  // ---------- Steppers, Switches, Segmented Radios & Clipboard ----------
-  function syncStepperButtons(stepper) {
-    var out = stepper.querySelector('output');
-    var btns = stepper.querySelectorAll('button');
-    if (!out || btns.length < 2) return;
-    var val = parseFloat(out.textContent);
-    var min = stepper.dataset.min !== undefined ? parseFloat(stepper.dataset.min) : -Infinity;
-    var max = stepper.dataset.max !== undefined ? parseFloat(stepper.dataset.max) : Infinity;
-    btns[0].disabled = !isNaN(val) && val <= min;
-    btns[btns.length - 1].disabled = !isNaN(val) && val >= max;
-  }
-
+  // ---------- Clipboard ----------
   function copyText(text, label) {
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       navigator.clipboard.writeText(text).then(function () {
@@ -370,27 +349,7 @@
       return;
     }
 
-    // 5. Numeric steppers
-    var stepBtn = e.target.closest('.stepper button');
-    if (stepBtn && !stepBtn.disabled) {
-      var stepper = stepBtn.closest('.stepper');
-      var out = stepper.querySelector('output');
-      var btns = Array.prototype.slice.call(stepper.querySelectorAll('button'));
-      if (out && btns.length >= 2) {
-        var cur = parseFloat(out.textContent) || 0;
-        var step = parseFloat(stepper.dataset.step) || 1;
-        var min = stepper.dataset.min !== undefined ? parseFloat(stepper.dataset.min) : -Infinity;
-        var max = stepper.dataset.max !== undefined ? parseFloat(stepper.dataset.max) : Infinity;
-        var isDec = stepBtn.dataset.stepDir === 'down' || (stepBtn.dataset.stepDir !== 'up' && stepBtn === btns[0]);
-        var val = Math.min(max, Math.max(min, cur + (isDec ? -step : step)));
-        out.textContent = String(val);
-        syncStepperButtons(stepper);
-        stepper.dispatchEvent(new CustomEvent('change', { bubbles: true, detail: { value: val } }));
-      }
-      return;
-    }
-
-    // 6. Declarative copy triggers
+    // 5. Declarative copy triggers
     var copyBtn = e.target.closest('[data-copy-target], [data-copy-text]');
     if (copyBtn) {
       var label = copyBtn.dataset.copyToast || 'Copied to clipboard';
@@ -419,7 +378,6 @@
 
   initNav();
   enhancePickers();
-  document.querySelectorAll('.stepper').forEach(syncStepperButtons);
 
   window.UIDesign = {
     toast: toast,

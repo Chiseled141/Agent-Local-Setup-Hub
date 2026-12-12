@@ -29,7 +29,7 @@ type SyncResult struct {
 func Sync(adapter platform.Adapter, cfg registry.RulesConfig, dryRun bool) ([]SyncResult, error) {
 	targets := cfg.Targets
 	if len(targets) == 0 {
-		targets = []string{"claude", "codex", "gemini"}
+		targets = []string{"claude", "codex", "gemini", "opencode", "hermes"}
 	}
 	block := buildManagedBlock(cfg.Preferences)
 	results := make([]SyncResult, 0, len(targets))
@@ -51,7 +51,7 @@ func Sync(adapter platform.Adapter, cfg registry.RulesConfig, dryRun bool) ([]Sy
 // Remove strips only the amb managed block from each target agent's rules file.
 func Remove(adapter platform.Adapter, targets []string, dryRun bool) ([]SyncResult, error) {
 	if len(targets) == 0 {
-		targets = []string{"claude", "codex", "gemini"}
+		targets = []string{"claude", "codex", "gemini", "opencode", "hermes"}
 	}
 	results := make([]SyncResult, 0, len(targets))
 	for _, agent := range targets {
@@ -92,6 +92,10 @@ func targetRulesPath(adapter platform.Adapter, agent string) (string, error) {
 		return adapter.CodexRulesPath()
 	case "gemini", "gemini-cli":
 		return adapter.GeminiRulesPath()
+	case "opencode", "open-code":
+		return adapter.OpenCodeRulesPath()
+	case "hermes", "hermesagent", "hermes-agent":
+		return adapter.HermesRulesPath()
 	default:
 		return "", fmt.Errorf("unknown rules target agent %q", agent)
 	}

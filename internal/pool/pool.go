@@ -4,8 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"os/exec"
+	"net/http"
 	"sort"
 	"strings"
 	"sync"
@@ -49,16 +48,23 @@ type pooledTool struct {
 
 // Pool aggregates wrappers, upstream MCP servers, rules, environment, and memory.
 type Pool struct {
-	mu      sync.RWMutex
-	cfg     *registry.Config
-	adapter platform.Adapter
-	secrets platform.SecretStore
-	perms   *permissions.Evaluator
-	audit   *audit.Logger
-	mem     *memory.Store
+	mu         sync.RWMutex
+	discoverMu sync.Mutex
+	gen        uint64
 
-	tools         map[string]pooledTool
-	upstreamCache map[string]*mcp.ClientSession
+	cfg        *registry.Config
+	adapter    platform.Adapter
+	secrets    platform.SecretStore
+	perms      *permissions.Evaluator
+	audit      *audit.Logger
+	mem        *memory.Store
+	approvals  *permissions.ApprovalStore
+	httpClient *http.Client
+
+	tools          map[string]pooledTool
+	upstreamCache  map[string]*mcp.ClientSession
+	upstreamHealth map[string]UpstreamHealth
+	serverMu       map[string]*sync.Mutex
 	upstreamLoaded bool
 }
 
@@ -73,40 +79,83 @@ func New(
 	if cfg == nil {
 		cfg = registry.Default()
 	}
+	var approvals *permissions.ApprovalStore
+	if adapter != nil {
+		if appPath, err := adapter.ApprovalsPath(); err == nil && appPath != "" {
+			approvals = permissions.NewApprovalStore(appPath)
+		}
+	}
 	p := &Pool{
-		cfg:           cfg,
-		adapter:       adapter,
-		secrets:       secrets,
-		perms:         permissions.New(cfg.Permissions),
-		audit:         auditLog,
-		mem:           memStore,
-		tools:         make(map[string]pooledTool),
-		upstreamCache: make(map[string]*mcp.ClientSession),
+		gen:            1,
+		cfg:            cfg,
+		adapter:        adapter,
+		secrets:        secrets,
+		perms:          permissions.New(cfg.EffectivePermissions()),
+		audit:          auditLog,
+		mem:            memStore,
+		approvals:      approvals,
+		tools:          make(map[string]pooledTool),
+		upstreamCache:  make(map[string]*mcp.ClientSession),
+		upstreamHealth: make(map[string]UpstreamHealth),
+		serverMu:       make(map[string]*sync.Mutex),
 	}
 	p.loadWrappersLocked()
 	return p
 }
 
+// Approvals returns the host approval store used when permissions.host_approval is enabled.
+func (p *Pool) Approvals() *permissions.ApprovalStore {
+	return p.approvals
+}
+
+// ConfigGeneration returns the monotonically increasing pool configuration generation counter.
+func (p *Pool) ConfigGeneration() uint64 {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.gen
+}
+
 // Close shuts down any active upstream MCP sessions.
 func (p *Pool) Close() error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	p.gen++
+	oldSessions := make([]*mcp.ClientSession, 0, len(p.upstreamCache))
 	for name, sess := range p.upstreamCache {
-		_ = sess.Close()
+		oldSessions = append(oldSessions, sess)
 		delete(p.upstreamCache, name)
+	}
+	p.mu.Unlock()
+
+	for _, sess := range oldSessions {
+		_ = sess.Close()
 	}
 	return nil
 }
 
-// Reload updates the pool's configuration and refreshes wrappers.
+// Reload updates the pool's configuration, closes active upstream sessions, and refreshes wrappers.
 func (p *Pool) Reload(cfg *registry.Config) {
+	if cfg == nil {
+		cfg = registry.Default()
+	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	oldSessions := make([]*mcp.ClientSession, 0, len(p.upstreamCache))
+	for name, sess := range p.upstreamCache {
+		oldSessions = append(oldSessions, sess)
+		delete(p.upstreamCache, name)
+	}
+	p.gen++
 	p.cfg = cfg
-	p.perms = permissions.New(cfg.Permissions)
+	p.perms = permissions.New(cfg.EffectivePermissions())
 	p.tools = make(map[string]pooledTool)
+	p.upstreamHealth = make(map[string]UpstreamHealth)
+	p.serverMu = make(map[string]*sync.Mutex)
 	p.upstreamLoaded = false
 	p.loadWrappersLocked()
+	p.mu.Unlock()
+
+	for _, sess := range oldSessions {
+		_ = sess.Close()
+	}
 }
 
 func (p *Pool) loadWrappersLocked() {
@@ -142,98 +191,7 @@ func (p *Pool) loadWrappersLocked() {
 	}
 }
 
-// ensureUpstreamDiscovered lazily connects to enabled upstream MCP servers on first search/call.
-func (p *Pool) ensureUpstreamDiscovered(ctx context.Context) {
-	p.mu.Lock()
-	if p.upstreamLoaded {
-		p.mu.Unlock()
-		return
-	}
-	servers := append([]registry.ServerConfig{}, p.cfg.Servers...)
-	p.upstreamLoaded = true
-	p.mu.Unlock()
-
-	for _, srv := range servers {
-		if !srv.Enabled {
-			continue
-		}
-		if srv.Transport != "" && srv.Transport != "stdio" {
-			// Placeholder for non-stdio transports not yet reachable locally.
-			p.registerUnavailableServer(srv, fmt.Sprintf("unavailable here: transport %q not supported for upstream pooling yet", srv.Transport))
-			continue
-		}
-		binPath, ok := p.adapter.LookPath(srv.Command)
-		if !ok {
-			p.registerUnavailableServer(srv, fmt.Sprintf("unavailable here: upstream binary %q not found in PATH", srv.Command))
-			continue
-		}
-
-		cmd := exec.CommandContext(context.Background(), binPath, srv.Args...)
-		cmd.Env = os.Environ()
-		for k, v := range srv.Env {
-			resolved, err := platform.ResolveSecretRefs(v, p.secrets)
-			if err != nil {
-				p.registerUnavailableServer(srv, fmt.Sprintf("unavailable here: secret resolution failed for %s: %v", k, err))
-				cmd = nil
-				break
-			}
-			cmd.Env = append(cmd.Env, k+"="+resolved)
-		}
-		if cmd == nil {
-			continue
-		}
-
-		client := mcp.NewClient(&mcp.Implementation{Name: "amb-pool-client", Version: Version}, nil)
-		connCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		session, err := client.Connect(connCtx, &mcp.CommandTransport{Command: cmd}, nil)
-		cancel()
-		if err != nil {
-			p.registerUnavailableServer(srv, fmt.Sprintf("unavailable here: failed to connect to upstream %q: %v", srv.Name, err))
-			continue
-		}
-
-		listCtx, listCancel := context.WithTimeout(ctx, 10*time.Second)
-		listed, err := session.ListTools(listCtx, &mcp.ListToolsParams{})
-		listCancel()
-		if err != nil {
-			_ = session.Close()
-			p.registerUnavailableServer(srv, fmt.Sprintf("unavailable here: failed to list tools from %q: %v", srv.Name, err))
-			continue
-		}
-
-		p.mu.Lock()
-		p.upstreamCache[srv.Name] = session
-		for _, t := range listed.Tools {
-			upstreamToolName := t.Name
-			pooledName := fmt.Sprintf("mcp:%s:%s", srv.Name, t.Name)
-			sess := session
-			p.tools[pooledName] = pooledTool{
-				summary: ToolSummary{
-					Name:        pooledName,
-					Source:      "mcp:" + srv.Name,
-					Description: t.Description,
-					Available:   true,
-				},
-				schema: t.InputSchema,
-				execute: func(callCtx context.Context, args map[string]any) (string, error) {
-					res, err := sess.CallTool(callCtx, &mcp.CallToolParams{
-						Name:      upstreamToolName,
-						Arguments: args,
-					})
-					if err != nil {
-						return "", err
-					}
-					return extractMCPResultText(res), nil
-				},
-			}
-		}
-		p.mu.Unlock()
-	}
-}
-
-func (p *Pool) registerUnavailableServer(srv registry.ServerConfig, reason string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+func (p *Pool) registerUnavailableServerLocked(srv registry.ServerConfig, reason string) {
 	name := "mcp:" + srv.Name
 	p.tools[name] = pooledTool{
 		summary: ToolSummary{
@@ -295,17 +253,30 @@ func (p *Pool) Describe(ctx context.Context, name string) (ToolDetail, bool) {
 
 // Call executes a pooled tool with permission checks, audit logging, and fallback support.
 func (p *Pool) Call(ctx context.Context, name string, args map[string]any, approved bool) (string, string, error) {
+	return p.CallWithApproval(ctx, name, args, approved, "")
+}
+
+// CallWithApproval executes a pooled tool, enforcing argument-level rules and optional
+// host-granted single-use approval tokens when permissions.host_approval is enabled.
+func (p *Pool) CallWithApproval(ctx context.Context, name string, args map[string]any, approved bool, approvalToken string) (string, string, error) {
 	p.ensureUpstreamDiscovered(ctx)
 
 	p.mu.RLock()
 	candidates := append([]string{name}, p.fallbacksForLocked(name)...)
 	p.mu.RUnlock()
 
+	recordAudit := func(entry audit.Entry) {
+		if p.audit != nil {
+			_ = p.audit.Record(entry)
+		}
+	}
+
 	var lastErr error
 	for _, candidate := range candidates {
 		start := time.Now()
 		p.mu.RLock()
 		t, ok := p.tools[candidate]
+		perms := p.perms
 		p.mu.RUnlock()
 		if !ok {
 			lastErr = fmt.Errorf("tool %q not found in pool", candidate)
@@ -313,11 +284,16 @@ func (p *Pool) Call(ctx context.Context, name string, args map[string]any, appro
 		}
 
 		// Permission check before execution.
-		decision := p.perms.Check(candidate, t.summary.Risky, approved)
-		switch decision {
+		hostReq := perms.HostApprovalRequired()
+		checkApproved := approved
+		if hostReq {
+			checkApproved = false // never trust agent self-approval when host_approval is enabled
+		}
+		eval := perms.CheckWithArgs(candidate, args, t.summary.Risky, checkApproved)
+		switch eval.Decision {
 		case permissions.Deny:
-			err := fmt.Errorf("permission denied for tool %q (add it to permissions.allow in config.yaml)", candidate)
-			_ = p.audit.Record(audit.Entry{
+			err := fmt.Errorf("permission denied for tool %q: %s", candidate, eval.Reason)
+			recordAudit(audit.Entry{
 				Tool:       candidate,
 				Source:     t.summary.Source,
 				Status:     "denied",
@@ -327,21 +303,72 @@ func (p *Pool) Call(ctx context.Context, name string, args map[string]any, appro
 			})
 			return "", candidate, err
 		case permissions.RequireApproval:
-			err := fmt.Errorf("tool %q is marked risky and requires explicit user approval (re-call with approved=true after user confirmation)", candidate)
-			_ = p.audit.Record(audit.Entry{
-				Tool:       candidate,
-				Source:     t.summary.Source,
-				Status:     "approval_required",
-				DurationMs: time.Since(start).Milliseconds(),
-				Args:       args,
-				Error:      err.Error(),
-			})
-			return "", candidate, err
+			if hostReq {
+				if p.approvals == nil {
+					err := fmt.Errorf("host approval store is not configured for %q", candidate)
+					recordAudit(audit.Entry{
+						Tool:       candidate,
+						Source:     t.summary.Source,
+						Status:     "approval_required",
+						DurationMs: time.Since(start).Milliseconds(),
+						Args:       args,
+						Error:      err.Error(),
+					})
+					return "", candidate, err
+				}
+				argsHash := permissions.CanonicalArgsHash(args)
+				if strings.TrimSpace(approvalToken) != "" {
+					if cErr := p.approvals.ConsumeApproved(approvalToken, candidate, argsHash); cErr != nil {
+						status := "approval_required"
+						if strings.Contains(cErr.Error(), "denied by host") {
+							status = "denied"
+						}
+						recordAudit(audit.Entry{
+							Tool:       candidate,
+							Source:     t.summary.Source,
+							Status:     status,
+							DurationMs: time.Since(start).Milliseconds(),
+							Args:       args,
+							Error:      cErr.Error(),
+						})
+						return "", candidate, cErr
+					}
+					// Valid host approval token consumed; proceed to execute.
+				} else {
+					req, rErr := p.approvals.RequestOrReuse(candidate, t.summary.Source, args, eval.Reason)
+					var err error
+					if rErr != nil {
+						err = fmt.Errorf("host approval required for %q (%s); failed to record request: %v", candidate, eval.Reason, rErr)
+					} else {
+						err = fmt.Errorf("host approval required for %q (%s); ask the user to run 'amb approve grant %s' (or approve %s in the UI), then retry amb_call with approval_token=%q", candidate, eval.Reason, req.ID, req.ID, req.ID)
+					}
+					recordAudit(audit.Entry{
+						Tool:       candidate,
+						Source:     t.summary.Source,
+						Status:     "approval_required",
+						DurationMs: time.Since(start).Milliseconds(),
+						Args:       args,
+						Error:      err.Error(),
+					})
+					return "", candidate, err
+				}
+			} else {
+				err := fmt.Errorf("tool %q is marked risky and requires explicit user approval (%s; re-call with approved=true after user confirmation)", candidate, eval.Reason)
+				recordAudit(audit.Entry{
+					Tool:       candidate,
+					Source:     t.summary.Source,
+					Status:     "approval_required",
+					DurationMs: time.Since(start).Milliseconds(),
+					Args:       args,
+					Error:      err.Error(),
+				})
+				return "", candidate, err
+			}
 		}
 
 		if !t.summary.Available {
 			lastErr = fmt.Errorf("%s", t.summary.Unavailable)
-			_ = p.audit.Record(audit.Entry{
+			recordAudit(audit.Entry{
 				Tool:       candidate,
 				Source:     t.summary.Source,
 				Status:     "unavailable",
@@ -355,7 +382,7 @@ func (p *Pool) Call(ctx context.Context, name string, args map[string]any, appro
 		out, err := t.execute(ctx, args)
 		if err != nil {
 			lastErr = err
-			_ = p.audit.Record(audit.Entry{
+			recordAudit(audit.Entry{
 				Tool:       candidate,
 				Source:     t.summary.Source,
 				Status:     "error",
@@ -366,7 +393,7 @@ func (p *Pool) Call(ctx context.Context, name string, args map[string]any, appro
 			continue
 		}
 
-		_ = p.audit.Record(audit.Entry{
+		recordAudit(audit.Entry{
 			Tool:       candidate,
 			Source:     t.summary.Source,
 			Status:     "ok",

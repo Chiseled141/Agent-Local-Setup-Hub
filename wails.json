@@ -1,6 +1,6 @@
 {
   "$schema": "https://wails.io/schemas/config.v2.json",
-  "name": "amb",
+  "name": "Agent Hub",
   "outputfilename": "amb-desktop",
   "frontend:dir": "web",
   "wailsjsdir": "web/scripts",

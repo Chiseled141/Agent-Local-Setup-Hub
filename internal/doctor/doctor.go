@@ -8,6 +8,8 @@ import (
 	"github.com/Chiseled141/Agent-Local-Setup-Hub/internal/audit"
 	"github.com/Chiseled141/Agent-Local-Setup-Hub/internal/installer"
 	"github.com/Chiseled141/Agent-Local-Setup-Hub/internal/platform"
+	"github.com/Chiseled141/Agent-Local-Setup-Hub/internal/plugins"
+	"github.com/Chiseled141/Agent-Local-Setup-Hub/internal/projects"
 	"github.com/Chiseled141/Agent-Local-Setup-Hub/internal/registry"
 	"github.com/Chiseled141/Agent-Local-Setup-Hub/internal/wrapper"
 )
@@ -47,35 +49,13 @@ func Run(p platform.Adapter) *Report {
 	}
 
 	// 2. Agent detection & registration status.
-	for _, ag := range installer.AllAdapters() {
-		detected, loc := ag.Detect(p)
-		agCfgPath, _ := ag.ConfigPath(p)
-		registered := false
-		if data, err := os.ReadFile(agCfgPath); err == nil {
-			if strings.Contains(string(data), "amb") {
-				registered = true
-			}
+	for _, ag := range installer.DetectCore(p) {
+		check := Check{Name: "agent:" + ag.ID, Status: "ok", Message: ag.Desc}
+		if ag.Detected && !ag.Registered {
+			check.Status = "warn"
+			check.Message = fmt.Sprintf("detected (%s) but amb not registered yet (run: amb install)", ag.Location)
 		}
-		switch {
-		case detected && registered:
-			rep.Checks = append(rep.Checks, Check{
-				Name:    "agent:" + ag.Name(),
-				Status:  "ok",
-				Message: fmt.Sprintf("detected (%s) and amb registered in %s", loc, agCfgPath),
-			})
-		case detected && !registered:
-			rep.Checks = append(rep.Checks, Check{
-				Name:    "agent:" + ag.Name(),
-				Status:  "warn",
-				Message: fmt.Sprintf("detected (%s) but amb not registered yet (run: amb install)", loc),
-			})
-		default:
-			rep.Checks = append(rep.Checks, Check{
-				Name:    "agent:" + ag.Name(),
-				Status:  "ok",
-				Message: "not installed on this machine",
-			})
-		}
+		rep.Checks = append(rep.Checks, check)
 	}
 
 	// 3. Command wrapper availability.
@@ -117,6 +97,61 @@ func Run(p platform.Adapter) *Report {
 				Message: fmt.Sprintf("%s (%d recent entries)", auditPath, len(entries)),
 			})
 		}
+	}
+
+	// 6. Installed plugin bundles (secrets=nil avoids triggering OS keychain prompts).
+	pluginMgr := plugins.NewManager(p, nil)
+	if pluginList, err := pluginMgr.ListInstalled(); err != nil {
+		rep.Checks = append(rep.Checks, Check{Name: "plugins", Status: "warn", Message: err.Error()})
+	} else {
+		enabledCount := 0
+		for _, pl := range pluginList {
+			if pl.Enabled {
+				enabledCount++
+			}
+		}
+		rep.Checks = append(rep.Checks, Check{
+			Name:    "plugins",
+			Status:  "ok",
+			Message: fmt.Sprintf("%d installed, %d enabled", len(pluginList), enabledCount),
+		})
+		for _, pl := range pluginList {
+			if pl.Enabled && len(pl.Warnings) > 0 {
+				rep.Checks = append(rep.Checks, Check{
+					Name:    "plugin:" + pl.ID,
+					Status:  "warn",
+					Message: strings.Join(pl.Warnings, "; "),
+				})
+			}
+		}
+	}
+
+	// 7. OS sandbox backend capabilities.
+	sbCaps := platform.ProbeSandbox()
+	sbMsg := sbCaps.Detail
+	if sbCaps.Backend != "" {
+		sbMsg = fmt.Sprintf("%s: %s", sbCaps.Backend, sbCaps.Detail)
+	}
+	rep.Checks = append(rep.Checks, Check{
+		Name:    "sandbox",
+		Status:  "ok",
+		Message: sbMsg,
+	})
+
+	// 8. Saved project workspaces.
+	projMgr := projects.NewManager(p, nil)
+	if projList, err := projMgr.List(); err != nil {
+		rep.Checks = append(rep.Checks, Check{Name: "projects", Status: "warn", Message: err.Error()})
+	} else {
+		msg := fmt.Sprintf("%d saved (none active)", len(projList.Projects))
+		if projList.ActiveProjectID != "" {
+			msg = fmt.Sprintf("%d saved (active: %s)", len(projList.Projects), projList.ActiveProjectID)
+		}
+		rep.Checks = append(rep.Checks, Check{
+			Name:    "projects",
+			Status:  "ok",
+			Message: msg,
+		})
 	}
 
 	return rep

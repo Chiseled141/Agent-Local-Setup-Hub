@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 
@@ -18,6 +21,9 @@ import (
 	"github.com/Chiseled141/Agent-Local-Setup-Hub/internal/registry"
 	"github.com/Chiseled141/Agent-Local-Setup-Hub/web"
 )
+
+//go:embed appicon.png
+var appIconPNG []byte
 
 func main() {
 	adapter := platform.New()
@@ -40,11 +46,13 @@ func main() {
 	auditLog := audit.New(auditPath)
 	memStore := memory.New(memPath)
 	toolPool := pool.New(cfg, adapter, secrets, auditLog, memStore)
+	watchCtx, watchCancel := context.WithCancel(context.Background())
+	go pool.WatchConfig(watchCtx, cfgDir, toolPool, time.Second, nil)
 
 	desktopHandler := web.NewDesktopHandler(adapter, toolPool, auditLog)
 
 	err = wails.Run(&options.App{
-		Title:            "amb",
+		Title:            "Agent Hub",
 		Width:            1120,
 		Height:           760,
 		MinWidth:         780,
@@ -54,7 +62,11 @@ func main() {
 			Assets:  web.Assets,
 			Handler: desktopHandler,
 		},
+		OnStartup: func(_ context.Context) {
+			setPlatformAppIcon(appIconPNG)
+		},
 		OnShutdown: func(_ context.Context) {
+			watchCancel()
 			_ = toolPool.Close()
 		},
 		Mac: &mac.Options{
@@ -63,9 +75,14 @@ func main() {
 			WebviewIsTransparent: false,
 			WindowIsTranslucent:  false,
 			About: &mac.AboutInfo{
-				Title:   "amb",
-				Message: "Local setup hub for Claude Code, Codex CLI, and Gemini CLI.",
+				Title:   "Agent Hub",
+				Message: "Local setup hub for Claude Code, Codex CLI, Gemini CLI, OpenCode, and Hermes Agent.",
+				Icon:    appIconPNG,
 			},
+		},
+		Linux: &linux.Options{
+			Icon:        appIconPNG,
+			ProgramName: "Agent Hub",
 		},
 		Windows: &windows.Options{
 			Theme: windows.SystemDefault,

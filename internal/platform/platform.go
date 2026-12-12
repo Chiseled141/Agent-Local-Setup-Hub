@@ -1,6 +1,9 @@
 package platform
 
 import (
+	"context"
+	"errors"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,11 +15,15 @@ import (
 // It is rebuilt per computer and never exported in portable configs.
 type EnvReport struct {
 	OS         string              `json:"os" yaml:"os"`
+	OSName     string              `json:"os_name,omitempty" yaml:"os_name,omitempty"`
+	OSVersion  string              `json:"os_version,omitempty" yaml:"os_version,omitempty"`
 	Arch       string              `json:"arch" yaml:"arch"`
+	CPU        string              `json:"cpu,omitempty" yaml:"cpu,omitempty"`
 	Hostname   string              `json:"hostname" yaml:"hostname"`
 	HomeDir    string              `json:"home_dir" yaml:"home_dir"`
 	ConfigDir  string              `json:"config_dir" yaml:"config_dir"`
 	DataDir    string              `json:"data_dir" yaml:"data_dir"`
+	AgentCLIs  []AgentCLI          `json:"agent_clis" yaml:"agent_clis"`
 	Categories map[string][]string `json:"categories" yaml:"categories"`
 }
 
@@ -29,14 +36,30 @@ type Adapter interface {
 	BackupDir() (string, error)
 	AuditLogPath() (string, error)
 	MemoryPath() (string, error)
+	ApprovalsPath() (string, error)
+	ProjectsPath() (string, error)
 	ClaudeConfigPath() (string, error)
 	CodexConfigPath() (string, error)
 	GeminiConfigPath() (string, error)
+	OpenCodeConfigPath() (string, error)
+	HermesConfigPath() (string, error)
 	ClaudeRulesPath() (string, error)
 	CodexRulesPath() (string, error)
 	GeminiRulesPath() (string, error)
+	OpenCodeRulesPath() (string, error)
+	HermesRulesPath() (string, error)
+	SkillsDir() (string, error)
+	PluginsDir() (string, error)
+	ClaudeSkillsDir() (string, error)
+	CodexSkillsDir() (string, error)
+	GeminiSkillsDir() (string, error)
+	OpenCodeSkillsDir() (string, error)
+	HermesSkillsDir() (string, error)
+	SharedSkillsDir() (string, error)
 	ScanEnvironment() (*EnvReport, error)
+	ListRunningAgents(ctx context.Context) ([]RunningAgent, error)
 	LookPath(bin string) (string, bool)
+	AppInstalled(appName string) (string, bool)
 }
 
 type defaultAdapter struct {
@@ -82,6 +105,9 @@ func (a *defaultAdapter) DataDir() (string, error) {
 	if a.configOverride != "" {
 		return filepath.Join(a.configOverride, "data"), nil
 	}
+	if envDir := os.Getenv("AMB_CONFIG_DIR"); envDir != "" {
+		return filepath.Join(envDir, "data"), nil
+	}
 	return osDataDir()
 }
 
@@ -109,6 +135,22 @@ func (a *defaultAdapter) MemoryPath() (string, error) {
 	return filepath.Join(dataDir, "memory.json"), nil
 }
 
+func (a *defaultAdapter) ApprovalsPath() (string, error) {
+	dataDir, err := a.DataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dataDir, "approvals.json"), nil
+}
+
+func (a *defaultAdapter) ProjectsPath() (string, error) {
+	dataDir, err := a.DataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dataDir, "projects.json"), nil
+}
+
 func (a *defaultAdapter) ClaudeConfigPath() (string, error) {
 	home, err := a.HomeDir()
 	if err != nil {
@@ -133,6 +175,32 @@ func (a *defaultAdapter) GeminiConfigPath() (string, error) {
 	return filepath.Join(home, ".gemini", "settings.json"), nil
 }
 
+func (a *defaultAdapter) OpenCodeConfigPath() (string, error) {
+	return a.homeSubpath(".config", "opencode", "opencode.json")
+}
+
+func (a *defaultAdapter) hermesHomeDir() (string, error) {
+	if a.homeOverride != "" {
+		return filepath.Join(a.homeOverride, ".hermes"), nil
+	}
+	if env := os.Getenv("HERMES_HOME"); env != "" {
+		return env, nil
+	}
+	home, err := a.HomeDir()
+	if err != nil {
+		return "", err
+	}
+	return osHermesHomeDir(home), nil
+}
+
+func (a *defaultAdapter) HermesConfigPath() (string, error) {
+	dir, err := a.hermesHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "config.yaml"), nil
+}
+
 func (a *defaultAdapter) ClaudeRulesPath() (string, error) {
 	home, err := a.HomeDir()
 	if err != nil {
@@ -150,23 +218,141 @@ func (a *defaultAdapter) CodexRulesPath() (string, error) {
 }
 
 func (a *defaultAdapter) GeminiRulesPath() (string, error) {
+	return a.homeSubpath(".gemini", "GEMINI.md")
+}
+
+func (a *defaultAdapter) OpenCodeRulesPath() (string, error) {
+	return a.homeSubpath(".config", "opencode", "AGENTS.md")
+}
+
+func (a *defaultAdapter) HermesRulesPath() (string, error) {
+	dir, err := a.hermesHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "SOUL.md"), nil
+}
+
+func (a *defaultAdapter) homeSubpath(parts ...string) (string, error) {
 	home, err := a.HomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".gemini", "GEMINI.md"), nil
+	return filepath.Join(append([]string{home}, parts...)...), nil
+}
+
+// SkillsDir returns the hub's managed local skills directory inside DataDir.
+func (a *defaultAdapter) SkillsDir() (string, error) {
+	dataDir, err := a.DataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dataDir, "skills"), nil
+}
+
+// PluginsDir returns the hub's managed local plugins directory inside DataDir.
+func (a *defaultAdapter) PluginsDir() (string, error) {
+	dataDir, err := a.DataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dataDir, "plugins"), nil
+}
+
+// ClaudeSkillsDir returns Claude Code's user skills directory.
+func (a *defaultAdapter) ClaudeSkillsDir() (string, error) {
+	return a.homeSubpath(".claude", "skills")
+}
+
+// CodexSkillsDir returns Codex CLI's user skills directory.
+func (a *defaultAdapter) CodexSkillsDir() (string, error) {
+	return a.homeSubpath(".codex", "skills")
+}
+
+// GeminiSkillsDir returns Gemini CLI's user skills directory.
+func (a *defaultAdapter) GeminiSkillsDir() (string, error) {
+	return a.homeSubpath(".gemini", "skills")
+}
+
+// OpenCodeSkillsDir returns OpenCode's user skills directory.
+func (a *defaultAdapter) OpenCodeSkillsDir() (string, error) {
+	return a.homeSubpath(".config", "opencode", "skills")
+}
+
+// HermesSkillsDir returns Hermes Agent's user skills directory.
+func (a *defaultAdapter) HermesSkillsDir() (string, error) {
+	dir, err := a.hermesHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "skills"), nil
+}
+
+// SharedSkillsDir returns the cross-agent shared skills directory (~/.agents/skills).
+func (a *defaultAdapter) SharedSkillsDir() (string, error) {
+	return a.homeSubpath(".agents", "skills")
+}
+
+// CodexControlSocket is the default local endpoint used by codex app-server --listen unix://.
+func CodexControlSocket(adapter Adapter) (string, error) {
+	base := os.Getenv("CODEX_HOME")
+	if base == "" {
+		home, err := adapter.HomeDir()
+		if err != nil {
+			return "", err
+		}
+		base = filepath.Join(home, ".codex")
+	}
+	return filepath.Join(base, "app-server-control", "app-server-control.sock"), nil
+}
+
+// LocalSocketDialer connects a WebSocket client only to the selected local socket.
+func LocalSocketDialer(path string) func(context.Context, string, string) (net.Conn, error) {
+	return func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", path)
+	}
+}
+
+// DesktopCLIPath finds the MCP server binary distributed with the desktop app,
+// falling back to a separately installed CLI on the machine.
+func DesktopCLIPath(adapter Adapter) (string, error) {
+	if exe, err := os.Executable(); err == nil {
+		if cli, err := exec.LookPath(filepath.Join(filepath.Dir(exe), "amb")); err == nil {
+			return cli, nil
+		}
+	}
+	if cli, ok := adapter.LookPath("amb"); ok {
+		return filepath.Abs(cli)
+	}
+	return "", errors.New("install the amb CLI before registering an agent")
 }
 
 func (a *defaultAdapter) LookPath(bin string) (string, bool) {
-	p, err := exec.LookPath(bin)
-	if err != nil {
+	if bin == "" {
 		return "", false
 	}
-	return p, true
+	if p, err := exec.LookPath(bin); err == nil {
+		return p, true
+	}
+	if a.homeOverride == "" {
+		for _, dir := range osExtraBinDirs() {
+			cand := filepath.Join(dir, bin)
+			if info, err := os.Stat(cand); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+				return cand, true
+			}
+		}
+	}
+	return "", false
+}
+
+func (a *defaultAdapter) AppInstalled(appName string) (string, bool) {
+	if a.homeOverride != "" {
+		return "", false
+	}
+	return osAppInstalled(appName)
 }
 
 var defaultProbes = map[string][]string{
-	"agents":     {"claude", "codex", "gemini"},
 	"languages":  {"go", "python3", "python", "node", "npm", "pnpm", "bun", "rustc", "cargo", "java", "ruby", "dotnet"},
 	"vcs":        {"git", "gh", "glab", "jj"},
 	"containers": {"docker", "podman", "kubectl", "helm"},
@@ -180,7 +366,17 @@ func (a *defaultAdapter) ScanEnvironment() (*EnvReport, error) {
 	data, _ := a.DataDir()
 	host, _ := os.Hostname()
 
-	cats := make(map[string][]string, len(defaultProbes))
+	agents := make([]AgentCLI, 0)
+	cats := make(map[string][]string, len(defaultProbes)+1)
+	cats["agents"] = []string{}
+	for _, cli := range ScanAgentCLIs(a) {
+		if cli.Path == "" {
+			continue
+		}
+		agents = append(agents, cli)
+		cats["agents"] = append(cats["agents"], cli.Command)
+	}
+	sort.Strings(cats["agents"])
 	for cat, bins := range defaultProbes {
 		found := make([]string, 0)
 		for _, bin := range bins {
@@ -209,13 +405,19 @@ func (a *defaultAdapter) ScanEnvironment() (*EnvReport, error) {
 		sort.Strings(cats[cat])
 	}
 
+	osName, osVersion, cpu := osPlatformDetails()
+
 	return &EnvReport{
 		OS:         runtime.GOOS,
+		OSName:     osName,
+		OSVersion:  osVersion,
 		Arch:       runtime.GOARCH,
+		CPU:        cpu,
 		Hostname:   host,
 		HomeDir:    home,
 		ConfigDir:  cfg,
 		DataDir:    data,
+		AgentCLIs:  agents,
 		Categories: cats,
 	}, nil
 }

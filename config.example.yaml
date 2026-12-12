@@ -21,6 +21,19 @@ servers:
     transport: stdio
     command: npx
     args: ["-y", "@modelcontextprotocol/server-filesystem", "."]
+    timeout_seconds: 15
+    # sandbox:
+    #   mode: workspace-write   # unconfined | read-only | workspace-write
+    #   workdir: .
+    #   allow_network: false
+
+  # - name: remote_http
+  #   enabled: false
+  #   transport: http
+  #   url: http://127.0.0.1:8080/mcp
+  #   headers:
+  #     Authorization: "Bearer ${secret:REMOTE_MCP_TOKEN}"
+  #   timeout_seconds: 15
 
 wrappers:
   commands:
@@ -56,6 +69,7 @@ wrappers:
 
 permissions:
   mode: allowlist
+  # host_approval: true   # require single-use `amb approve grant <id>` for risky calls
   allow:
     - "amb_*"
     - "cmd:git_status"
@@ -69,6 +83,11 @@ permissions:
     - "*delete*"
     - "*remove*"
     - "*drop*"
+  # arg_rules:
+  #   - tool: "cmd:*"
+  #     patterns: ["--force", "*/etc/*"]
+  #     action: deny
+  #     reason: "Blocked dangerous flag or path"
 
 fallbacks:
   "cmd:ripgrep":
@@ -79,6 +98,8 @@ rules:
     - claude
     - codex
     - gemini
+    - opencode
+    - hermes
   preferences: |
     - Keep diffs minimal and well-tested.
     - Prefer `amb_search` and `amb_call` for pooled local tools.

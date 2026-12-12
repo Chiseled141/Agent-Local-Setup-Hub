@@ -40,17 +40,28 @@ type AgentAdapter interface {
 	Uninstall(p platform.Adapter, opts Options) (Result, error)
 }
 
-// AllAdapters returns adapters for Claude Code, Codex CLI, and Gemini CLI.
+// AllAdapters returns adapters for Claude Code, Codex CLI, Gemini CLI, OpenCode, and Hermes Agent.
 func AllAdapters() []AgentAdapter {
 	return []AgentAdapter{
 		&ClaudeAdapter{},
 		&CodexAdapter{},
 		&GeminiAdapter{},
+		&OpenCodeAdapter{},
+		&HermesAdapter{},
 	}
 }
 
 // Install registers amb in selected or detected agents.
 func Install(p platform.Adapter, opts Options) ([]Result, error) {
+	return InstallWithCustom(p, nil, opts)
+}
+
+// Uninstall removes amb from selected or detected agents without touching other entries.
+func Uninstall(p platform.Adapter, opts Options) ([]Result, error) {
+	return UninstallWithCustom(p, nil, opts)
+}
+
+func installAdapters(p platform.Adapter, adapters []AgentAdapter, opts Options) ([]Result, error) {
 	if opts.AmbBinary == "" {
 		exe, err := os.Executable()
 		if err != nil {
@@ -59,7 +70,7 @@ func Install(p platform.Adapter, opts Options) ([]Result, error) {
 			opts.AmbBinary = exe
 		}
 	}
-	selected := filterAdapters(AllAdapters(), opts.Agents)
+	selected := filterAdapters(adapters, opts.Agents)
 	results := make([]Result, 0, len(selected))
 
 	for _, ag := range selected {
@@ -89,9 +100,8 @@ func Install(p platform.Adapter, opts Options) ([]Result, error) {
 	return results, nil
 }
 
-// Uninstall removes amb from selected or detected agents without touching other entries.
-func Uninstall(p platform.Adapter, opts Options) ([]Result, error) {
-	selected := filterAdapters(AllAdapters(), opts.Agents)
+func uninstallAdapters(p platform.Adapter, adapters []AgentAdapter, opts Options) ([]Result, error) {
+	selected := filterAdapters(adapters, opts.Agents)
 	results := make([]Result, 0, len(selected))
 
 	for _, ag := range selected {
@@ -112,7 +122,9 @@ func filterAdapters(all []AgentAdapter, names []string) []AgentAdapter {
 	}
 	want := make(map[string]bool, len(names))
 	for _, n := range names {
-		want[strings.ToLower(strings.TrimSpace(n))] = true
+		if canon := normalizeAgentAlias(n); canon != "" {
+			want[canon] = true
+		}
 	}
 	out := make([]AgentAdapter, 0, len(all))
 	for _, a := range all {
@@ -121,6 +133,23 @@ func filterAdapters(all []AgentAdapter, names []string) []AgentAdapter {
 		}
 	}
 	return out
+}
+
+func normalizeAgentAlias(name string) string {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "claude", "claude-code":
+		return "claude"
+	case "codex", "codex-cli":
+		return "codex"
+	case "gemini", "gemini-cli":
+		return "gemini"
+	case "opencode", "open-code":
+		return "opencode"
+	case "hermes", "hermesagent", "hermes-agent":
+		return "hermes"
+	default:
+		return strings.ToLower(strings.TrimSpace(name))
+	}
 }
 
 // backupFile copies src into the amb backup directory with a timestamp if src exists.
